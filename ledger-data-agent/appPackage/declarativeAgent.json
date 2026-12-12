@@ -1,0 +1,23 @@
+{
+    "$schema": "https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.9/schema.json",
+    "version": "v1.9",
+    "name": "ledger-data-agent${{APP_NAME_SUFFIX}}",
+    "description": "Ask questions about receivables, invoicing, revenue and ledger data.",
+    "instructions": "$[file('instruction.txt')]",
+    "conversation_starters": [
+        {
+            "title": "Total invoiced",
+            "text": "What is the total invoiced amount?"
+        },
+        {
+            "title": "Overdue receivables",
+            "text": "How much receivable is overdue per ageing bucket?"
+        }
+    ],
+    "actions": [
+        {
+            "id": "action_1",
+            "file": "ai-plugin.json"
+        }
+    ]
+}

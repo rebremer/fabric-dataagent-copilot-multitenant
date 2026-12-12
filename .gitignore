@@ -1,0 +1,21 @@
+# Secrets and local state (Agents Toolkit stores client secrets here)
+.env
+.env.local
+**/env/.env.*.user
+**/env/.env.dev
+*.user
+*.zip
+prompt.txt
+
+# Generated
+appPackage/build/
+appPackage/.generated/
+.localConfigs
+copilot-studio/*.yaml
+!copilot-studio/*.template.yaml
+scripts/config.json
+
+# Misc
+node_modules/
+.deployment
+.DS_Store

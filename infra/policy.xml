@@ -1,0 +1,105 @@
+<policies>
+  <inbound>
+    <base />
+    <!-- 1. Token from any Entra tenant, issued for the gateway app with scope access_as_user. Which tenants may call is decided in step 3. -->
+    <validate-azure-ad-token tenant-id="organizations" header-name="Authorization" failed-validation-httpcode="401" failed-validation-error-message="Invalid or missing access token" output-token-variable-name="jwt">
+      <audiences>
+        <audience>{{gateway-app-id}}</audience>
+        <audience>api://{{gateway-app-id}}</audience>
+      </audiences>
+      <required-claims>
+        <claim name="scp" match="any" separator=" ">
+          <value>access_as_user</value>
+        </claim>
+      </required-claims>
+    </validate-azure-ad-token>
+    <set-variable name="tid" value="@{
+      var jwt = (Jwt)context.Variables["jwt"];
+      return jwt.Claims.GetValueOrDefault("tid", new string[0]).FirstOrDefault() ?? "";
+    }" />
+    <set-variable name="issuer" value="@(((Jwt)context.Variables["jwt"]).Issuer ?? "")" />
+    <set-variable name="agent" value="@((string)context.Request.MatchedParameters["agent"])" />
+    <!-- 2. Only accept plain values for the tenant ID and the agent name -->
+    <choose>
+      <when condition="@{
+        var tid = (string)context.Variables["tid"];
+        var issuer = (string)context.Variables["issuer"];
+        var agent = (string)context.Variables["agent"];
+        bool tidOk = System.Text.RegularExpressions.Regex.IsMatch(tid, "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+        bool issuerOk = issuer == "https://login.microsoftonline.com/" + tid + "/v2.0";
+        bool agentOk = System.Text.RegularExpressions.Regex.IsMatch(agent, "^[a-z0-9-]{1,64}$");
+        return !(tidOk && issuerOk && agentOk);
+      }">
+        <return-response>
+          <set-status code="403" reason="Forbidden" />
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>{"error":"forbidden"}</set-body>
+        </return-response>
+      </when>
+    </choose>
+    <!-- 3. Is this tenant allowed to use this agent? Named value 'entitlements': "tenantId:agent,agent;tenantId:*" -->
+    <choose>
+      <when condition="@{
+        var tid = (string)context.Variables["tid"];
+        var agent = (string)context.Variables["agent"];
+        foreach (var entry in "{{entitlements}}".Split(';')) {
+          int i = entry.IndexOf(':');
+          if (i > 0 && entry.Substring(0, i) == tid) {
+            var list = "," + entry.Substring(i + 1) + ",";
+            if (list.Contains(",*,") || list.Contains("," + agent + ",")) { return false; }
+          }
+        }
+        return true;
+      }">
+        <return-response>
+          <set-status code="403" reason="Forbidden" />
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>{"error":"forbidden","error_description":"This tenant is not allowed to use this agent."}</set-body>
+        </return-response>
+      </when>
+    </choose>
+    <!-- 4. Where is the agent? Named value 'agents': "agent=workspaceId/dataAgentId;agent=workspaceId/dataAgentId" -->
+    <set-variable name="route" value="@{
+      var agent = (string)context.Variables["agent"];
+      foreach (var entry in "{{agents}}".Split(';')) {
+        int i = entry.IndexOf('=');
+        if (i > 0 && entry.Substring(0, i) == agent) { return entry.Substring(i + 1); }
+      }
+      return "";
+    }" />
+    <choose>
+      <when condition="@((string)context.Variables["route"] == "")">
+        <return-response>
+          <set-status code="502" reason="Bad Gateway" />
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>{"error":"agent_not_configured"}</set-body>
+        </return-response>
+      </when>
+    </choose>
+    <!-- 5. Call Fabric as the APIM managed identity (Contributor on the agent's workspace) -->
+    <authentication-managed-identity resource="https://api.fabric.microsoft.com" client-id="{{managed-identity-client-id}}" output-token-variable-name="fabricToken" ignore-error="false" />
+    <set-header name="Authorization" exists-action="override">
+      <value>@("Bearer " + (string)context.Variables["fabricToken"])</value>
+    </set-header>
+    <rewrite-uri template="@{
+      var p = ((string)context.Variables["route"]).Split('/');
+      return "/v1/mcp/workspaces/" + p[0] + "/dataagents/" + p[1] + "/agent";
+    }" copy-unmatched-params="true" />
+  </inbound>
+  <backend>
+    <!-- No response buffering so MCP streamable HTTP (SSE) works -->
+    <forward-request timeout="230" buffer-response="false" />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

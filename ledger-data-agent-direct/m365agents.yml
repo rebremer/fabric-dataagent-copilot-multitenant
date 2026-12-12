@@ -1,0 +1,75 @@
+# yaml-language-server: $schema=https://aka.ms/m365-agents-toolkits/v1.13/yaml.schema.json
+# Declarative agent that calls the Fabric data agent MCP endpoint directly.
+# Users sign in to tenant A (the Fabric tenant) as B2B guests; no APIM and no shared service principal.
+version: v1.13
+
+environmentFolderPath: ./env
+
+provision:
+  - uses: teamsApp/create
+    with:
+      name: ledger-data-agent-direct${{APP_NAME_SUFFIX}}
+    writeToEnvironmentFile:
+      teamsAppId: TEAMS_APP_ID
+  - uses: oauth/register
+    with:
+      name: fabricdirectwh
+      appId: ${{TEAMS_APP_ID}}
+      flow: authorizationCode
+      # Tenant A endpoints: tenant B users are redeemed as guests of tenant A
+      # TENANT_A_ID is set in env/.env.dev.user (gitignored)
+      authorizationUrl: https://login.microsoftonline.com/${{TENANT_A_ID}}/oauth2/v2.0/authorize
+      tokenUrl: https://login.microsoftonline.com/${{TENANT_A_ID}}/oauth2/v2.0/token
+      refreshUrl: https://login.microsoftonline.com/${{TENANT_A_ID}}/oauth2/v2.0/token
+      isPKCEEnabled: true
+      # Must be AnyApp: a registration bound to one Teams app id makes every MCP tool call return 404
+      applicableToApps: AnyApp
+      targetAudience: HomeTenant
+      identityProvider: Custom
+      baseUrl: ${{MCP_SERVER_URL}}
+      clientId: ${{MCP_DA_OAUTH_CLIENT_ID_FABRICDIRECT}}
+      clientSecret: ${{SECRET_MCP_DA_OAUTH_CLIENT_SECRET_FABRICDIRECT}}
+      scope: ${{MCP_DA_OAUTH_SCOPE_FABRICDIRECT}}
+    writeToEnvironmentFile:
+      configurationId: MCP_DA_AUTH_ID_FABRICDIRECT
+
+  - uses: teamsApp/zipAppPackage
+    with:
+      manifestPath: ./appPackage/manifest.json
+      outputZipPath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+      outputFolder: ./appPackage/build
+  - uses: teamsApp/validateAppPackage
+    with:
+      appPackagePath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+  - uses: teamsApp/update
+    with:
+      appPackagePath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+  - uses: copilotAgent/publish
+    with:
+      appPackagePath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+      scope: ${{AGENT_SCOPE}}
+    writeToEnvironmentFile:
+      titleId: M365_TITLE_ID
+      appId: M365_APP_ID
+      shareLink: SHARE_LINK
+
+publish:
+  - uses: teamsApp/zipAppPackage
+    with:
+      manifestPath: ./appPackage/manifest.json
+      outputZipPath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+      outputFolder: ./appPackage/build
+  - uses: teamsApp/validateAppPackage
+    with:
+      appPackagePath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+  - uses: teamsApp/update
+    with:
+      appPackagePath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+  - uses: copilotAgent/publish
+    with:
+      appPackagePath: ./appPackage/build/appPackage.${{TEAMSFX_ENV}}.zip
+      scope: tenant
+    writeToEnvironmentFile:
+      titleId: M365_PUBLISHED_TITLE_ID
+      appId: M365_PUBLISHED_APP_ID
+projectId: 7b0f6d2e-4c1a-4f3e-9a55-2d8e6c1b9f40

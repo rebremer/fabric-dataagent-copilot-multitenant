@@ -1,0 +1,27 @@
+flowchart RL
+    subgraph B["Tenants B, C, ... N - consumers (up to 100)"]
+        U["User<br/>(M365 Copilot licence)"]
+        COP["M365 Copilot<br/>declarative agent<br/>(one package per data agent,<br/>reused by all tenants)"]
+        EBG["Entra ID - own tenant<br/>gateway enterprise application<br/>(admin consent once per tenant)"]
+    end
+
+    subgraph A["Tenant A - data owner"]
+        APIM["APIM<br/>/dataagent/{agent}<br/>validate-jwt,<br/>is tenant allowed?<br/>(tid from token, list in APIM),<br/>route to agent"]
+        subgraph EA["Entra ID - tenant A"]
+            ERG["gateway<br/>app registration<br/>(multi-tenant: client + audience)"]
+        end
+        subgraph F["Fabric workspaces (one per data agent)"]
+            DA["Fabric data agent<br/>(published MCP server)"]
+            DW[("Warehouse")]
+        end
+    end
+
+    EBG -.->|"enterprise app of"| ERG
+
+    U -->|"1 question"| COP
+    COP -->|"2 sign-in<br/>(code + PKCE)"| EBG
+    EBG -.->|"3 token<br/>iss = user's tenant<br/>aud = gateway"| COP
+    COP ==>|"4 MCP + token"| APIM
+
+    APIM -->|"5 MCP call"| DA
+    DA -->|"SQL"| DW

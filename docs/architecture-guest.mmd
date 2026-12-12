@@ -1,0 +1,21 @@
+flowchart RL
+    subgraph B["Tenants B, C, ... N - partner tenants"]
+        U["User<br/>(M365 Copilot licence,<br/>invited as B2B guest in tenant A)"]
+        COP["M365 Copilot<br/>declarative agent<br/>ledger-data-agent-direct<br/>(MCP plugin + OAuth)"]
+    end
+
+    subgraph A["Tenant A - data owner"]
+        EA["Entra ID - tenant A<br/>app dataagent-direct-client<br/>(DataAgent.Execute.All)"]
+        G["Entra group guest_users<br/>contains the B2B guest accounts"]
+        subgraph F["Fabric workspace<br/>group guest_users = Viewer"]
+            DA["Fabric data agent<br/>da_ledger_insights_wh_test<br/>(published MCP server)"]
+            DW[("Warehouse<br/>dw_ledger_consumer")]
+        end
+    end
+
+    U -->|"1 question"| COP
+    COP -->|"2 sign-in as guest<br/>(code + PKCE)"| EA
+    EA -.->|"3 Fabric token<br/>of the guest user"| COP
+    G -.->|"membership<br/>grants Viewer"| F
+    COP ==>|"4 MCP + user token<br/>api.fabric.microsoft.com"| DA
+    DA -->|"SQL as the guest<br/>(RLS applies)"| DW

@@ -1,0 +1,9 @@
+{
+  "agents": [
+    { "name": "ledger", "workspaceId": "<workspace-id>", "dataAgentId": "<data-agent-id>" }
+  ],
+  "tenants": [
+    { "tenantId": "<tenant-id>", "agents": ["ledger"] },
+    { "tenantId": "<other-tenant-id>", "agents": ["*"] }
+  ]
+}
