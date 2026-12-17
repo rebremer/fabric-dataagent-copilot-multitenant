@@ -9,6 +9,7 @@ flowchart RL
         APIM["APIM<br/>/dataagent/{agent}<br/>validate-jwt,<br/>is tenant allowed?<br/>(tid from token, list in APIM),<br/>route to agent"]
         subgraph EA["Entra ID - tenant A"]
             ERG["gateway<br/>app registration<br/>(multi-tenant: client + audience)"]
+            MI["User-assigned<br/>managed identity<br/>(Contributor on agent workspaces)"]
         end
         subgraph F["Fabric workspaces (one per data agent)"]
             DA["Fabric data agent<br/>(published MCP server)"]
@@ -23,5 +24,6 @@ flowchart RL
     EBG -.->|"3 token<br/>iss = user's tenant<br/>aud = gateway"| COP
     COP ==>|"4 MCP + token"| APIM
 
-    APIM -->|"5 MCP call"| DA
+    APIM -.->|"5 get token<br/>(tenant A, aud = Fabric)"| MI
+    APIM -->|"6 MCP call as managed identity<br/>(user token is not forwarded)"| DA
     DA -->|"SQL"| DW
